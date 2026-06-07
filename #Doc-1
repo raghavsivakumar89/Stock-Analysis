@@ -1,0 +1,96 @@
+import yfinance as yf
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ---------------- INPUT 
+stock_symbol = input("Enter stock symbol: ").upper()
+
+# ---------------- DOWNLOAD DATA 
+data = yf.download(stock_symbol, period="1y", interval="1d", progress=False)
+
+if data.empty:
+    raise ValueError("No data found. Check the stock symbol.")
+
+# ---------- FIX MULTI-INDEX ISSUE 
+if isinstance(data.columns, pd.MultiIndex):
+    close = data["Close"][stock_symbol]
+else:
+    close = data["Close"]
+
+# ----------------- RSI CALCULATION 
+rsi_period = 14
+
+delta = close.diff()
+gain = delta.clip(lower=0)
+loss = -delta.clip(upper=0)
+
+avg_gain = gain.rolling(rsi_period).mean()
+avg_loss = loss.rolling(rsi_period).mean()
+
+rs = avg_gain / avg_loss
+rsi = 100 - (100 / (1 + rs))
+
+# ---------- FORCE FLOAT
+latest_rsi = float(rsi.dropna().iloc[-1])
+
+print(f"\n14-Period RSI of {stock_symbol}: {latest_rsi:.2f}")
+
+# ---------------- RSI INTERPRETATION 
+if latest_rsi >= 70:
+    print("RSI indicates the stock is overbought")
+elif 60 <= latest_rsi < 70:
+    print("RSI shows mild overbought conditions")
+elif 40 <= latest_rsi < 60:
+    print("RSI is neutral")
+elif 30 <= latest_rsi < 40:
+    print("RSI shows mild oversold conditions")
+else:
+    print("RSI indicates the stock is oversold")
+
+# ------------- VOLATILITY 
+daily_return = close.pct_change()
+
+daily_std = daily_return.std()
+daily_std_percent = daily_std * 100
+
+rolling_vol = daily_return.rolling(20).std() * 100
+latest_rolling_vol = float(rolling_vol.dropna().iloc[-1])
+
+annualized_vol = daily_std * np.sqrt(252)
+
+print(f"\nLatest 20-Day Rolling Volatility:")
+print(f"Decimal Form     : {latest_rolling_vol/100:.5f}")
+print(f"Percentage Form  : {latest_rolling_vol:.2f}%")
+
+print(f"\nOverall Daily Volatility:")
+print(f"Decimal Form     : {daily_std:.5f}")
+print(f"Percentage Form  : {daily_std_percent:.2f}%")
+
+print(f"\nAnnualized Volatility:")
+print(f"Decimal Form     : {annualized_vol:.5f}")
+print(f"Percentage Form  : {annualized_vol*100:.2f}%")
+
+# ------------- COMBINED PLOT (SAME SCREEN) 
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(11, 7), sharex=True)
+
+# ---- RSI Plot 
+ax1.plot(rsi, label="RSI", linewidth=2)
+ax1.axhline(70, linestyle="--")
+ax1.axhline(30, linestyle="--")
+ax1.set_title(f"RSI Indicator – {stock_symbol}")
+ax1.set_ylabel("RSI")
+ax1.set_ylim(0, 100)
+ax1.legend()
+ax1.grid(alpha=0.3)
+
+# ---- Volatility Plot 
+ax2.plot(rolling_vol, label="20-Day Rolling Volatility (%)")
+ax2.set_title("20-Day Rolling Volatility")
+ax2.set_xlabel("Date")
+ax2.set_ylabel("Volatility (%)")
+ax2.legend()
+ax2.grid(alpha=0.3)
+
+plt.tight_layout()
+plt.show()
